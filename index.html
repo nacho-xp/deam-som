@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Escáner BLE</title>
+  <style>
+    /* ── Reset & Base ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+    }
+
+    /* ── Card ── */
+    .card {
+      background: #1a1d27;
+      border: 1px solid #2d3147;
+      border-radius: 20px;
+      padding: 2.5rem 2rem;
+      width: 100%;
+      max-width: 420px;
+      text-align: center;
+    }
+
+    /* ── Icono animado ── */
+    .icon-wrapper {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      background: rgba(99, 102, 241, 0.12);
+      border: 1px solid rgba(99, 102, 241, 0.3);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 1.5rem;
+      transition: background 0.4s, border-color 0.4s;
+    }
+
+    .icon-wrapper.scanning {
+      animation: pulse 1.4s ease-in-out infinite;
+    }
+
+    .icon-wrapper.found {
+      background: rgba(34, 197, 94, 0.12);
+      border-color: rgba(34, 197, 94, 0.4);
+    }
+
+    .icon-wrapper.error {
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.4);
+    }
+
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.3); }
+      50%       { box-shadow: 0 0 0 14px rgba(99, 102, 241, 0); }
+    }
+
+    .icon-wrapper svg { width: 32px; height: 32px; }
+
+    /* ── Tipografía ── */
+    h1 {
+      font-size: 1.4rem;
+      font-weight: 600;
+      color: #f1f5f9;
+      margin-bottom: 0.4rem;
+    }
+
+    .subtitle {
+      font-size: 0.85rem;
+      color: #64748b;
+      margin-bottom: 2rem;
+    }
+
+    /* ── Botón ── */
+    #scanBtn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: linear-gradient(135deg, #6366f1, #818cf8);
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      padding: 0.75rem 1.75rem;
+      font-size: 0.95rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.15s;
+      width: 100%;
+      justify-content: center;
+    }
+
+    #scanBtn:hover:not(:disabled) { opacity: 0.88; transform: translateY(-1px); }
+    #scanBtn:active:not(:disabled) { transform: translateY(0); }
+    #scanBtn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* ── Mensajes de estado ── */
+    #status {
+      margin-top: 1.25rem;
+      font-size: 0.85rem;
+      min-height: 22px;
+      color: #94a3b8;
+      transition: color 0.3s;
+    }
+
+    #status.success { color: #4ade80; }
+    #status.error   { color: #f87171; }
+    #status.info    { color: #818cf8; }
+
+    /* ── Tarjeta del dispositivo detectado ── */
+    #deviceCard {
+      display: none;
+      margin-top: 1.25rem;
+      background: rgba(34, 197, 94, 0.06);
+      border: 1px solid rgba(34, 197, 94, 0.2);
+      border-radius: 12px;
+      padding: 1rem 1.25rem;
+      text-align: left;
+    }
+
+    #deviceCard .device-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #22c55e;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    #deviceCard .device-name {
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: #f1f5f9;
+      margin-bottom: 2px;
+    }
+
+    #deviceCard .device-id {
+      font-size: 0.75rem;
+      color: #475569;
+      font-family: monospace;
+    }
+
+    /* ── Barra de progreso de redirección ── */
+    #redirectBar {
+      display: none;
+      margin-top: 1rem;
+    }
+
+    #redirectBar p {
+      font-size: 0.78rem;
+      color: #64748b;
+      margin-bottom: 6px;
+    }
+
+    #progressTrack {
+      height: 4px;
+      background: #2d3147;
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    #progressFill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #6366f1, #22c55e);
+      border-radius: 99px;
+      transition: width 0.08s linear;
+    }
+
+    /* ── Badge de compatibilidad ── */
+    #compatBadge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      margin-top: 1.5rem;
+      font-size: 0.72rem;
+      color: #475569;
+      background: #12151e;
+      border: 1px solid #1e2235;
+      border-radius: 99px;
+      padding: 4px 10px;
+    }
+
+    #compatBadge .dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: #4ade80;
+    }
+
+    #compatBadge.unsupported .dot { background: #f87171; }
+  </style>
+</head>
+<body>
+
+<div class="card">
+
+  <!-- Icono BLE -->
+  <div class="icon-wrapper" id="iconWrapper">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#818cf8" stroke-width="1.8"
+         stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5"/>
+    </svg>
+  </div>
+
+  <h1>Escáner BLE</h1>
+  <p class="subtitle">Buscando dispositivo <strong style="color:#818cf8">BEEPCON-01</strong></p>
+
+  <!-- Botón principal -->
+  <button id="scanBtn">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+    </svg>
+    Escanear dispositivo
+  </button>
+
+  <!-- Mensaje de estado -->
+  <p id="status"></p>
+
+  <!-- Tarjeta del dispositivo encontrado -->
+  <div id="deviceCard">
+    <p class="device-label">✓ Dispositivo detectado</p>
+    <p class="device-name" id="deviceName">—</p>
+    <p class="device-id"  id="deviceId">—</p>
+  </div>
+
+  <!-- Barra de redirección -->
+  <div id="redirectBar">
+    <p id="redirectMsg">Redirigiendo...</p>
+    <div id="progressTrack"><div id="progressFill"></div></div>
+  </div>
+
+  <!-- Badge de compatibilidad del navegador -->
+  <div id="compatBadge">
+    <span class="dot"></span>
+    <span id="compatText">Navegador compatible</span>
+  </div>
+
+</div>
+
+<script>
+  /* ── Configuración ── */
+  const TARGET_NAME    = 'BEEPCON-01';   // Nombre del dispositivo BLE a buscar
+  const REDIRECT_URL   = 'exito.html';   // URL de redirección al encontrar el dispositivo
+  const REDIRECT_DELAY = 2500;           // ms antes de redirigir
+
+  /* ── Referencias al DOM ── */
+  const scanBtn      = document.getElementById('scanBtn');
+  const statusEl     = document.getElementById('status');
+  const iconWrapper  = document.getElementById('iconWrapper');
+  const deviceCard   = document.getElementById('deviceCard');
+  const deviceNameEl = document.getElementById('deviceName');
+  const deviceIdEl   = document.getElementById('deviceId');
+  const redirectBar  = document.getElementById('redirectBar');
+  const redirectMsg  = document.getElementById('redirectMsg');
+  const progressFill = document.getElementById('progressFill');
+  const compatBadge  = document.getElementById('compatBadge');
+  const compatText   = document.getElementById('compatText');
+
+  /* ── Verificar compatibilidad con Web Bluetooth ── */
+  if (!navigator.bluetooth) {
+    compatBadge.classList.add('unsupported');
+    compatText.textContent = 'Navegador no compatible con Web Bluetooth';
+    scanBtn.disabled = true;
+    setStatus('Tu navegador no soporta Web Bluetooth. Usa Chrome o Edge.', 'error');
+    iconWrapper.classList.add('error');
+  }
+
+  /* ── Helpers de UI ── */
+
+  /**
+   * Muestra un mensaje en el área de estado.
+   * @param {string} msg   - Texto a mostrar
+   * @param {string} type  - 'info' | 'success' | 'error' | ''
+   */
+  function setStatus(msg, type = '') {
+    statusEl.textContent = msg;
+    statusEl.className = type;
+  }
+
+  /**
+   * Anima la barra de progreso durante `duration` ms y luego redirige.
+   * @param {string} url      - Destino de la redirección
+   * @param {number} duration - Duración total de la animación en ms
+   */
+  function animateRedirect(url, duration) {
+    const start = performance.now();
+
+    redirectBar.style.display = 'block';
+
+    function step(now) {
+      const elapsed  = now - start;
+      const progress = Math.min((elapsed / duration) * 100, 100);
+      progressFill.style.width = progress + '%';
+
+      // Actualizar mensaje de cuenta regresiva
+      const remaining = Math.ceil((duration - elapsed) / 1000);
+      redirectMsg.textContent = `Redirigiendo en ${remaining}s…`;
+
+      if (elapsed < duration) {
+        requestAnimationFrame(step);
+      } else {
+        window.location.href = url; // ← Redirección
+      }
+    }
+
+    requestAnimationFrame(step);
+  }
+
+  /* ── Lógica de escaneo BLE ── */
+
+  /**
+   * Inicia el escaneo BLE usando la Web Bluetooth API.
+   * Solicita al usuario seleccionar un dispositivo que coincida con TARGET_NAME.
+   */
+  async function startScan() {
+    scanBtn.disabled = true;
+    deviceCard.style.display = 'none';
+    redirectBar.style.display = 'none';
+    iconWrapper.className = 'icon-wrapper scanning';
+    setStatus('Esperando selección del dispositivo…', 'info');
+
+    try {
+      /**
+       * requestDevice abre el diálogo nativo del navegador.
+       * Filtramos por nombre exacto del dispositivo objetivo.
+       */
+      const device = await navigator.bluetooth.requestDevice({
+        filters: [{ name: TARGET_NAME }],
+        // Opcional: agrega aquí los UUIDs de servicios que necesites:
+        // optionalServices: ['battery_service']
+      });
+
+      // ── Dispositivo encontrado ──
+      iconWrapper.className = 'icon-wrapper found';
+      setStatus('¡Dispositivo encontrado!', 'success');
+
+      // Mostrar tarjeta con info del dispositivo
+      deviceNameEl.textContent = device.name ?? TARGET_NAME;
+      deviceIdEl.textContent   = 'ID: ' + (device.id ?? 'no disponible');
+      deviceCard.style.display = 'block';
+
+      // Iniciar cuenta regresiva y redirigir
+      animateRedirect(REDIRECT_URL, REDIRECT_DELAY);
+
+    } catch (err) {
+      // ── Manejo de errores ──
+      iconWrapper.className = 'icon-wrapper error';
+
+      if (err.name === 'NotFoundError') {
+        // El usuario canceló el diálogo sin seleccionar ningún dispositivo
+        setStatus('No se seleccionó ningún dispositivo.', 'error');
+      } else if (err.name === 'NotAllowedError') {
+        // El usuario denegó el permiso de Bluetooth
+        setStatus('Permiso de Bluetooth denegado.', 'error');
+      } else if (err.name === 'SecurityError') {
+        // Requiere contexto seguro (HTTPS)
+        setStatus('Requiere HTTPS o localhost.', 'error');
+      } else {
+        setStatus('Error: ' + err.message, 'error');
+      }
+
+      scanBtn.disabled = false;
+    }
+  }
+
+  /* ── Evento del botón ── */
+  scanBtn.addEventListener('click', startScan);
+</script>
+
+</body>
+</html>
